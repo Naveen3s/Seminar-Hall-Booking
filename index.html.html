@@ -1,0 +1,320 @@
+<!-- Seminar Hall Booking - single-file HTML
+     Save this as `seminar-booking.html` and open in a browser.
+     Features:
+     - Booking form with validation
+     - Simple availability check (no overlapping bookings)
+     - Stores bookings in localStorage so they persist locally
+     - Bookings table with cancel/delete
+     - Export / Share a booking via a copyable link (encoded in URL)
+     - Responsive, accessible and commented for learning
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Seminar Hall Booking</title>
+  <style>
+    :root{
+      --bg:#f6f8fb; --card:#ffffff; --accent:#3b82f6; --muted:#6b7280; --danger:#ef4444;
+      --radius:12px; --maxw:980px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#eef3ff);color:#111827;display:flex;align-items:flex-start;justify-content:center;padding:28px}
+    .wrap{width:100%;max-width:var(--maxw)}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    .logo{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#7c3aed);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:4px 0 0;color:var(--muted);font-size:13px}
+
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:18px}
+    @media (max-width:880px){.grid{grid-template-columns:1fr}}
+
+    .card{background:var(--card);border-radius:var(--radius);padding:18px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+
+    form .row{display:flex;gap:10px;margin-bottom:10px}
+    form label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type=text],input[type=email],input[type=date],input[type=time],select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid #e6e9ef;font-size:14px}
+    textarea{min-height:86px;resize:vertical}
+
+    .btn{display:inline-block;padding:10px 14px;border-radius:10px;border:0;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px solid #e6e9ef;color:var(--muted)}
+    .muted{color:var(--muted);font-size:13px}
+
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:8px 6px;text-align:left;border-bottom:1px solid #f3f4f6;font-size:14px}
+    th{font-weight:600;color:var(--muted);font-size:13px}
+
+    .small{font-size:13px;color:var(--muted)}
+    .danger{color:var(--danger)}
+
+    .empty{padding:28px;text-align:center;color:var(--muted)}
+
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="logo">SH</div>
+      <div>
+        <h1>Seminar Hall Booking</h1>
+        <p class="lead">Simple demo booking system — saves locally in your browser. Good for prototypes and learning.</p>
+      </div>
+    </header>
+
+    <section class="grid">
+      <div>
+        <div class="card" id="bookingCard">
+          <h2 style="margin-top:0">New booking</h2>
+          <form id="bookingForm">
+            <div class="row">
+              <div style="flex:1">
+                <label for="name">Your name</label>
+                <input id="name" type="text" placeholder="Full name" required />
+              </div>
+              <div style="width:180px">
+                <label for="phone">Phone</label>
+                <input id="phone" type="text" placeholder="9876543210" />
+              </div>
+            </div>
+
+            <div class="row">
+              <div style="flex:1">
+                <label for="email">Email</label>
+                <input id="email" type="email" placeholder="you@example.com" />
+              </div>
+              <div style="width:160px">
+                <label for="capacity">Attendees</label>
+                <input id="capacity" type="text" placeholder="e.g. 80" />
+              </div>
+            </div>
+
+            <div class="row">
+              <div style="width:180px">
+                <label for="date">Date</label>
+                <input id="date" type="date" required />
+              </div>
+              <div style="width:120px">
+                <label for="start">Start</label>
+                <input id="start" type="time" required />
+              </div>
+              <div style="width:120px">
+                <label for="end">End</label>
+                <input id="end" type="time" required />
+              </div>
+            </div>
+
+            <div style="margin-bottom:10px">
+              <label for="purpose">Purpose / Notes</label>
+              <textarea id="purpose" placeholder="Lecture, Workshop, Examination..."></textarea>
+            </div>
+
+            <div style="display:flex;gap:8px;align-items:center">
+              <button class="btn" type="submit">Book hall</button>
+              <button type="button" id="clearBtn" class="btn ghost">Clear form</button>
+              <div class="muted" style="margin-left:auto">Timezone: your browser</div>
+            </div>
+          </form>
+
+          <p class="small" style="margin-top:12px">This demo prevents overlapping bookings by checking date + start/end ranges. It stores bookings in your browser (localStorage).</p>
+        </div>
+
+        <div class="card" style="margin-top:12px" id="availabilityCard">
+          <h3 style="margin-top:0">Upcoming bookings</h3>
+          <div id="bookingsContainer"></div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <h3 style="margin-top:0">Hall details</h3>
+          <p class="small">Capacity: 150 seats<br>Projector, PA system, Whiteboard, Wi‑Fi</p>
+          <hr style="border:none;border-top:1px solid #f1f5f9;margin:12px 0">
+          <div class="controls">
+            <button class="btn" id="exportBtn">Export bookings (.json)</button>
+            <button class="btn ghost" id="importBtn">Import bookings</button>
+            <input id="fileInput" type="file" accept="application/json" style="display:none" />
+          </div>
+          <p class="small" style="margin-top:10px">Tip: You can share this HTML file or host it on GitHub Pages to create a lightweight booking page.</p>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin-top:0">Quick actions</h3>
+          <div style="display:flex;gap:8px;flex-direction:column">
+            <button class="btn ghost" id="clearAll">Clear all bookings</button>
+            <button class="btn" id="prefillBtn">Fill sample booking</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <footer>
+      Made for demo • bookings stored locally in your browser (localStorage)
+    </footer>
+  </main>
+
+  <script>
+    // Simple booking manager
+    const STORAGE_KEY = 'seminar_bookings_v1'
+
+    function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,8) }
+
+    function loadBookings(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY)
+        return raw ? JSON.parse(raw) : []
+      }catch(e){return []}
+    }
+    function saveBookings(list){ localStorage.setItem(STORAGE_KEY, JSON.stringify(list)) }
+
+    function isoDatetime(date, time){ // date: yyyy-mm-dd, time: hh:mm
+      return new Date(date + 'T' + time + ':00')
+    }
+
+    function overlaps(aStart, aEnd, bStart, bEnd){
+      return (aStart < bEnd) && (bStart < aEnd)
+    }
+
+    function renderBookings(){
+      const container = document.getElementById('bookingsContainer')
+      const list = loadBookings().sort((a,b)=> new Date(a.date+'T'+a.start) - new Date(b.date+'T'+b.start))
+      if(!list.length){ container.innerHTML = '<div class="empty">No bookings yet — create the first booking.</div>'; return }
+
+      let html = '<table><thead><tr><th>Date</th><th>Time</th><th>Name</th><th>Purpose</th><th></th></tr></thead><tbody>'
+      for(const b of list){
+        html += `<tr data-id="${b.id}"><td>${b.date}</td><td>${b.start} - ${b.end}</td><td>${escapeHtml(b.name)}</td><td class="small">${escapeHtml(b.purpose||'—')}</td><td><button class=\"btn ghost\" data-action=\"share\">Share</button> <button class=\"btn ghost\" data-action=\"cancel\">Cancel</button></td></tr>`
+      }
+      html += '</tbody></table>'
+      container.innerHTML = html
+
+      // attach listeners
+      container.querySelectorAll('button[data-action]').forEach(btn=>{
+        btn.addEventListener('click',(e)=>{
+          const tr = e.target.closest('tr'); const id = tr.dataset.id
+          if(e.target.dataset.action === 'cancel') cancelBooking(id)
+          if(e.target.dataset.action === 'share') shareBooking(id)
+        })
+      })
+    }
+
+    function escapeHtml(s){ if(!s) return ''; return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+
+    function cancelBooking(id){
+      if(!confirm('Cancel this booking?')) return
+      const list = loadBookings().filter(b=>b.id !== id)
+      saveBookings(list)
+      renderBookings()
+      alert('Booking cancelled')
+    }
+
+    function shareBooking(id){
+      const list = loadBookings(); const b = list.find(x=>x.id===id)
+      if(!b){alert('Not found');return}
+      // create a URL with encoded booking data
+      const base = location.href.split('#')[0].split('?')[0]
+      const payload = encodeURIComponent(JSON.stringify(b))
+      const url = base + '?share=' + payload
+      navigator.clipboard?.writeText(url).then(()=>{
+        alert('Share link copied to clipboard! Paste it to send the booking.')
+      }).catch(()=>{ prompt('Copy this link:', url) })
+    }
+
+    // when page loads with ?share=... decode and show
+    function tryLoadShared(){
+      const params = new URLSearchParams(location.search)
+      if(params.has('share')){
+        try{
+          const obj = JSON.parse(decodeURIComponent(params.get('share')))
+          alert('Shared booking:\n' + (obj.name||'') + ' — ' + obj.date + ' ' + obj.start + '-' + obj.end + '\nPurpose: ' + (obj.purpose||''))
+        }catch(e){/*ignore*/}
+      }
+    }
+
+    // Booking form handler
+    document.getElementById('bookingForm').addEventListener('submit', e=>{
+      e.preventDefault()
+      const name = document.getElementById('name').value.trim()
+      const phone = document.getElementById('phone').value.trim()
+      const email = document.getElementById('email').value.trim()
+      const date = document.getElementById('date').value
+      const start = document.getElementById('start').value
+      const end = document.getElementById('end').value
+      const capacity = document.getElementById('capacity').value.trim()
+      const purpose = document.getElementById('purpose').value.trim()
+
+      if(!name || !date || !start || !end){ alert('Please fill name, date, start and end time.'); return }
+      if(start >= end){ alert('End time must be after start time'); return }
+
+      const startDT = isoDatetime(date, start)
+      const endDT = isoDatetime(date, end)
+      if(startDT >= endDT){ alert('Invalid times'); return }
+
+      // check overlaps
+      const list = loadBookings()
+      const clashes = list.filter(b=> b.date === date && overlaps(startDT, endDT, isoDatetime(b.date,b.start), isoDatetime(b.date,b.end)))
+      if(clashes.length){
+        const c = clashes.map(x=> x.name + ' ('+x.start+'-'+x.end+')').join('\n')
+        if(!confirm('There is an overlapping booking:\n'+c+'\n\nDo you still want to add your booking?')) return
+      }
+
+      const booking = { id: uid(), name, phone, email, date, start, end, capacity, purpose, createdAt: new Date().toISOString() }
+      list.push(booking)
+      saveBookings(list)
+      renderBookings()
+      document.getElementById('bookingForm').reset()
+      alert('Booked successfully!')
+    })
+
+    document.getElementById('clearBtn').addEventListener('click', ()=> document.getElementById('bookingForm').reset())
+
+    document.getElementById('clearAll').addEventListener('click', ()=>{
+      if(!confirm('Delete all bookings? This cannot be undone.')) return
+      saveBookings([])
+      renderBookings()
+    })
+
+    document.getElementById('prefillBtn').addEventListener('click', ()=>{
+      const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate()+1)
+      const yyyy = tomorrow.getFullYear(); const mm = String(tomorrow.getMonth()+1).padStart(2,'0'); const dd = String(tomorrow.getDate()).padStart(2,'0')
+      document.getElementById('name').value = 'Prof. A. Example'
+      document.getElementById('email').value = 'prof@example.edu'
+      document.getElementById('date').value = `${yyyy}-${mm}-${dd}`
+      document.getElementById('start').value = '10:00'
+      document.getElementById('end').value = '12:00'
+      document.getElementById('purpose').value = 'Guest lecture on AI'
+    })
+
+    // Export / Import
+    document.getElementById('exportBtn').addEventListener('click', ()=>{
+      const list = loadBookings()
+      const blob = new Blob([JSON.stringify(list, null, 2)], {type:'application/json'})
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a'); a.href = url; a.download = 'seminar-bookings.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
+    })
+    document.getElementById('importBtn').addEventListener('click', ()=> document.getElementById('fileInput').click())
+    document.getElementById('fileInput').addEventListener('change', async e=>{
+      const f = e.target.files[0]; if(!f) return
+      try{
+        const text = await f.text(); const imported = JSON.parse(text)
+        if(!Array.isArray(imported)) throw new Error('Expected an array')
+        // merge (but avoid duplicate ids)
+        const existing = loadBookings(); const ids = new Set(existing.map(x=>x.id))
+        for(const b of imported){ if(!b.id) b.id = uid(); if(!ids.has(b.id)){ existing.push(b); ids.add(b.id) } }
+        saveBookings(existing); renderBookings(); alert('Imported ' + imported.length + ' bookings')
+      }catch(err){ alert('Import failed: ' + err.message) }
+      e.target.value = ''
+    })
+
+    // on page ready
+    tryLoadShared()
+    renderBookings()
+
+  </script>
+</body>
+</html>
